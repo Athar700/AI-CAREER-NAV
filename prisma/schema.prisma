@@ -1,0 +1,429 @@
+// Sensei.AI — Prisma schema
+// Source of truth for database. All 16 models per PRD §7, plus ResumeProfile
+// versioning per §6.1.4 and resume_outcomes for the AI resume generation data flywheel.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ============================================================
+// 1. USER — Core account (wraps Supabase Auth)
+// ============================================================
+model User {
+  id               String   @id @default(uuid()) // matches Supabase auth.users.id
+  email            String   @unique
+  name             String?
+  avatarUrl        String?  @map("avatar_url")
+  locale           String   @default("en")
+  region           String   @default("IN") // for pricing routing
+
+  // Subscription denormalized for quick checks (full history in Subscription model)
+  subscriptionTier String   @default("free") @map("subscription_tier")
+
+  // Quick-access fields that mirror the active ResumeProfile (populated by event cascade)
+  // These are cache-style fields for dashboard reads; ResumeProfile is source of truth
+  skills           String[] @default([])
+  interests        String[] @default([])
+
+  preferences      Json?    // theme, notification settings, etc.
+  consentedAt      DateTime? @map("consented_at") // DPDP/GDPR consent
+
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  resumeProfiles      ResumeProfile[]
+  quizResults         QuizResult[]
+  savedColleges       SavedCollege[]
+  userProgress        UserProgress[]
+  careerRoadmaps      CareerRoadmap[]
+  achievements        Achievement[]
+  aiRecommendations   AIRecommendation[]
+  skillAssessments    SkillAssessment[]
+  chatConversations   ChatConversation[]
+  subscriptions       Subscription[]
+  payments            Payment[]
+  usageMetrics        UsageMetric[]
+  analyticsEvents     AnalyticsEvent[]
+  resumeOutcomes      ResumeOutcome[]
+
+  @@map("users")
+}
+
+// ============================================================
+// 2. RESUME_PROFILE — Per §6.1.4 versioning
+// Resume uploaded once, versioned on re-upload, never overwritten
+// ============================================================
+model ResumeProfile {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  version        Int      @default(1)
+  isActive       Boolean  @default(true) @map("is_active")
+
+  // File storage
+  fileUrl        String?  @map("file_url") // Supabase Storage path
+  rawText        String?  @map("raw_text") @db.Text // extracted plain text
+
+  // Contact + identity as they appear on the resume (may differ from User account fields)
+  fullName       String?  @map("full_name")
+  contactEmail   String?  @map("contact_email")
+  contactPhone   String?  @map("contact_phone")
+
+  // Additional parsed structured data per PRD §6.1
+  summary        String?  @db.Text
+  languages      Json     @default("[]") // array of { name, proficiency }
+  links          Json     @default("{}") // { linkedin, github, portfolio, other }
+
+  // Parsed structured data — JSON blobs
+  skills         Json     @default("[]") // array of { name, category, confidence }
+  experience     Json     @default("[]") // array of work experience
+  education      Json     @default("[]")
+  certifications Json     @default("[]")
+  projects       Json     @default("[]")
+
+  // Parse metadata
+  parsedAt       DateTime? @map("parsed_at")
+  modelVersion   String?   @map("model_version") // e.g. "resume-ner-bert-v2"
+  userConfirmed  Boolean   @default(false) @map("user_confirmed")
+  confirmedAt    DateTime? @map("confirmed_at")
+
+  // Resume generation: if this is a generated variant, target role
+  isDraft        Boolean  @default(false) @map("is_draft")
+  targetRole     String?  @map("target_role")
+  generatedFor   String?  @map("generated_for") // job ID if generated for specific job
+
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  resumeOutcomes ResumeOutcome[]
+
+  @@index([userId, isActive])
+  @@index([userId, version])
+  @@map("resume_profiles")
+}
+
+// ============================================================
+// Resume outcome tracking — data flywheel for V2 fine-tuning (§6.11.4)
+// ============================================================
+model ResumeOutcome {
+  id              String        @id @default(uuid())
+  userId          String        @map("user_id")
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resumeProfileId String        @map("resume_profile_id")
+  resumeProfile   ResumeProfile @relation(fields: [resumeProfileId], references: [id], onDelete: Cascade)
+
+  checkpoint      Int      // 30, 60, or 90 (days)
+  gotInterview    Boolean? @map("got_interview")
+  gotOffer        Boolean? @map("got_offer")
+  notes           String?  @db.Text
+
+  surveyedAt      DateTime @default(now()) @map("surveyed_at")
+
+  @@index([userId])
+  @@map("resume_outcomes")
+}
+
+// ============================================================
+// 3. QUIZ_RESULT
+// ============================================================
+model QuizResult {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // "adaptive" = the personalized /quiz (post-onboarding).
+  // "onboarding" = the 15-question fixed quiz that substitutes for a resume
+  // during first-time onboarding. Used by UserContext skill fallback logic.
+  kind        String   @default("adaptive")
+
+  answers     Json     // map of questionId -> answer
+  careerPath  String?  @map("career_path")
+  score       Float?   // overall compatibility score
+
+  // Extracted/derived from answers by AI analysis
+  interests   String[] @default([])
+  skills      String[] @default([])
+  personality Json?    // { workStyle, values, ... }
+
+  completedAt DateTime @default(now()) @map("completed_at")
+
+  @@index([userId])
+  @@index([userId, kind])
+  @@map("quiz_results")
+}
+
+// ============================================================
+// 4. COLLEGE
+// ============================================================
+model College {
+  id         String   @id @default(uuid())
+  name       String
+  location   String?
+  state      String?
+  country    String   @default("IN")
+  type       String?  // government / private
+  courses    Json     @default("[]") // array of course names
+  fees       Json?    // { min, max, currency }
+  cutoff     Json?    // per-course cutoff scores
+  lat        Float?
+  lng        Float?
+  rating     Float?
+  nirfRank   Int?     @map("nirf_rank")
+  website    String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  savedBy    SavedCollege[]
+
+  @@index([state])
+  @@index([type])
+  @@map("colleges")
+}
+
+// ============================================================
+// 5. SAVED_COLLEGE
+// ============================================================
+model SavedCollege {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collegeId String   @map("college_id")
+  college   College  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  notes     String?  @db.Text
+  savedAt   DateTime @default(now()) @map("saved_at")
+
+  @@unique([userId, collegeId])
+  @@map("saved_colleges")
+}
+
+// ============================================================
+// 6. USER_PROGRESS
+// ============================================================
+model UserProgress {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category   String   // "roadmap" | "skills" | "readiness" | etc.
+  progress   Float    @default(0) // 0-100
+  milestones Json     @default("[]")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([userId, category])
+  @@map("user_progress")
+}
+
+// ============================================================
+// 7. CAREER_ROADMAP
+// ============================================================
+model CareerRoadmap {
+  id                    String   @id @default(uuid())
+  userId                String   @map("user_id")
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title                 String
+  careerGoal            String   @map("career_goal")
+  timeframeMonths       Int      @map("timeframe_months")
+  learningStyle         String?  @map("learning_style")
+  budget                String?
+
+  roadmapData           Json     @map("roadmap_data") // full structured JSON: phases, resources, etc.
+  milestones            Json     @default("[]") // checkpoint milestones with completion status
+  progress              Float    @default(0) // 0-100 completion %
+
+  isActive              Boolean  @default(true) @map("is_active")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@index([userId, isActive])
+  @@map("career_roadmaps")
+}
+
+// ============================================================
+// 8. ACHIEVEMENT — gamification
+// ============================================================
+model Achievement {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  category  String
+  progress  Float    @default(100) // some achievements are progressive
+  earnedAt  DateTime @default(now()) @map("earned_at")
+
+  @@unique([userId, name])
+  @@map("achievements")
+}
+
+// ============================================================
+// 9. AI_RECOMMENDATION
+// ============================================================
+model AIRecommendation {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type           String   // "career" | "course" | "job" | "college" | "skill"
+  title          String
+  content        Json     // full recommendation payload incl. XAI reasoning
+  relevanceScore Float?   @map("relevance_score")
+  feedback       String?  // "up" | "down" | null
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([userId, type])
+  @@map("ai_recommendations")
+}
+
+// ============================================================
+// 10. SKILL_ASSESSMENT
+// ============================================================
+model SkillAssessment {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skillName String   @map("skill_name")
+  level     String?  // "beginner" | "intermediate" | "advanced" | "expert"
+  score     Float?   // 0-100
+  source    String?  // "resume" | "quiz" | "certificate" | "self"
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, skillName])
+  @@map("skill_assessments")
+}
+
+// ============================================================
+// 11. CHAT_CONVERSATION
+// ============================================================
+model ChatConversation {
+  id        String        @id @default(uuid())
+  userId    String        @map("user_id")
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId String        @map("session_id")
+  title     String?
+  isActive  Boolean       @default(true) @map("is_active")
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  messages  ChatMessage[]
+
+  @@index([userId, isActive])
+  @@map("chat_conversations")
+}
+
+// ============================================================
+// 12. CHAT_MESSAGE
+// ============================================================
+model ChatMessage {
+  id             String           @id @default(uuid())
+  conversationId String           @map("conversation_id")
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String           // "user" | "assistant" | "system"
+  content        String           @db.Text
+  metadata       Json?            // tokens, provider, emotion detected, etc.
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  @@index([conversationId, createdAt])
+  @@map("chat_messages")
+}
+
+// ============================================================
+// 13. SUBSCRIPTION
+// ============================================================
+model Subscription {
+  id              String   @id @default(uuid())
+  userId          String   @map("user_id")
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tier            String   // "free" | "basic" | "premium"
+  status          String   // "active" | "canceled" | "past_due" | "trialing"
+  billing         String?  // "monthly" | "annual"
+  amount          Float?
+  currency        String   @default("INR")
+  paymentProvider String?  @map("payment_provider") // "stripe" | "razorpay"
+  providerSubId   String?  @map("provider_sub_id") // external subscription ID
+  currentStart    DateTime? @map("current_start")
+  currentEnd      DateTime? @map("current_end")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  payments        Payment[]
+
+  @@index([userId, status])
+  @@map("subscriptions")
+}
+
+// ============================================================
+// 14. PAYMENT
+// ============================================================
+model Payment {
+  id              String       @id @default(uuid())
+  userId          String       @map("user_id")
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptionId  String?      @map("subscription_id")
+  subscription    Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  amount          Float
+  currency        String
+  status          String       // "succeeded" | "failed" | "pending" | "refunded"
+  paymentProvider String       @map("payment_provider")
+  providerId      String       @map("provider_id") // external transaction ID
+  metadata        Json?
+  createdAt       DateTime     @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([providerId])
+  @@map("payments")
+}
+
+// ============================================================
+// 15. USAGE_METRIC — for tier quota enforcement
+// ============================================================
+model UsageMetric {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  metric    String   // "chat_messages" | "roadmaps_generated" | "resumes_generated" | etc.
+  value     Int      @default(0)
+  period    String   // "day" | "month" | "lifetime"
+  periodStart DateTime @map("period_start")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, metric, period, periodStart])
+  @@map("usage_metrics")
+}
+
+// ============================================================
+// 16. PROMO_CODE
+// ============================================================
+model PromoCode {
+  id            String   @id @default(uuid())
+  code          String   @unique
+  discountType  String   @map("discount_type") // "percent" | "fixed"
+  discountValue Float    @map("discount_value")
+  maxUses       Int?     @map("max_uses")
+  usedCount     Int      @default(0) @map("used_count")
+  validUntil    DateTime? @map("valid_until")
+  tier          String?  // applies only to this tier
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("promo_codes")
+}
+
+// ============================================================
+// 17. ANALYTICS_EVENT
+// ============================================================
+model AnalyticsEvent {
+  id        String   @id @default(uuid())
+  userId    String?  @map("user_id")
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  eventType String   @map("event_type")
+  data      Json?
+  timestamp DateTime @default(now())
+
+  @@index([userId, eventType])
+  @@index([timestamp])
+  @@map("analytics_events")
+}

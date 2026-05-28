@@ -1,0 +1,20 @@
+node_modules/
+.next/
+.env
+.env.local
+.env.production
+*.log
+.DS_Store
+next-env.d.ts
+dist/
+out/
+.turbo/
+.vercel/
+
+# ML pipeline — generated data and trained models
+ml/data/
+ml/models/
+__pycache__/
+*.pyc
+
+.vercel

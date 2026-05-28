@@ -1,0 +1,136 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800&family=JetBrains+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Original cream/amber system (used on landing/auth pages) */
+  --cream: #FAF7F2;
+  --cream-100: #FAF7F2;
+  --cream-200: #F2ECE0;
+  --cream-300: #E5E0D8;
+  --ink: #0A0A0A;
+  --ink-100: #6B6B6B;
+  --amber: #FF6B1A;
+  --amber-600: #E85D0E;
+
+  /* App shell colors (sidebar + main pages) */
+  --app-bg: #F4F4F5;
+  --app-sidebar: #FFFFFF;
+  --app-sidebar-border: #E4E4E7;
+  --app-card: #FFFFFF;
+  --app-text: #18181B;
+  --app-text-muted: #71717A;
+  --app-border: #E4E4E7;
+
+  /* Purple accent (hero banners, active nav) */
+  --purple-600: #7C3AED;
+  --purple-700: #6D28D9;
+}
+
+* {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Global: no italic — font-display is now a bold sans-serif, not a serif */
+.font-display,
+em,
+.italic {
+  font-style: normal !important;
+}
+.font-display {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+html {
+  font-size: 17px; /* base up from browser default 16px → all rem values scale up */
+}
+
+html,
+body {
+  background: var(--cream);
+  color: var(--ink);
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  font-feature-settings: 'ss01', 'cv11';
+}
+
+::selection {
+  background: var(--amber);
+  color: var(--cream);
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--cream);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--cream-300);
+  border-radius: 10px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-100);
+}
+
+/* Utility classes */
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 bg-ink text-cream px-7 py-3.5 rounded-btn font-semibold text-base transition-all hover:bg-amber hover:text-ink active:scale-[0.98];
+  }
+
+  .btn-amber {
+    @apply inline-flex items-center justify-center gap-2 bg-amber text-ink px-7 py-3.5 rounded-btn font-semibold text-base transition-all hover:bg-amber-600 hover:text-cream active:scale-[0.98];
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 text-ink px-7 py-3.5 rounded-btn font-medium text-base transition-all hover:bg-cream-200;
+  }
+
+  .card {
+    @apply bg-white border border-cream-300 rounded-card p-7 transition-all;
+  }
+
+  .card-hover {
+    @apply hover:border-ink-200 hover:-translate-y-0.5 hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)];
+  }
+
+  .input-field {
+    @apply w-full bg-white border border-cream-300 rounded-btn px-4 py-3.5 text-base text-ink placeholder:text-ink-100 focus:outline-none focus:border-ink focus:ring-2 focus:ring-amber/20 transition-all;
+  }
+
+  .label-tag {
+    @apply inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-cream-200 text-ink-200 text-sm font-medium rounded-full uppercase tracking-wider;
+  }
+
+  .label-amber {
+    @apply inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-amber/10 text-amber-700 text-sm font-semibold rounded-full uppercase tracking-wider;
+  }
+
+  .underline-amber {
+    @apply relative inline-block;
+  }
+  .underline-amber::after {
+    content: '';
+    @apply absolute left-0 bottom-0 w-full h-[3px] bg-amber -z-0;
+  }
+
+  /* Magnetic CTA — handled by GSAP on mount */
+  [data-magnetic] {
+    @apply transition-transform duration-200 ease-out;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .mask-fade-r {
+    mask-image: linear-gradient(to right, black 70%, transparent 100%);
+  }
+}

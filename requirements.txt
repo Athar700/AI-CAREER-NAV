@@ -1,0 +1,15 @@
+# Python dependencies for the local resume generation model server (4_serve.py)
+# Install with:  pip install -r requirements.txt
+#
+# Requires Python 3.10+ and CUDA toolkit if running on GPU.
+# CPU-only works too but is slower (~30s per resume instead of ~5s).
+
+torch>=2.1.0
+transformers>=4.40.0
+peft>=0.10.0
+accelerate>=0.27.0
+bitsandbytes>=0.43.0
+fastapi>=0.110.0
+uvicorn>=0.29.0
+huggingface_hub>=0.22.0
+safetensors>=0.4.0
