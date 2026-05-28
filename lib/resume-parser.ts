@@ -116,51 +116,25 @@ export function resolveExtension(filename: string, mimeType: string): ResumeFile
 
 export async function extractTextFromBuffer(buffer: Buffer, ext: ResumeFileExt): Promise<string> {
   if (ext === 'pdf') {
-    // Use pdfjs-dist directly — pdf-parse@2.x exports table-layout utilities, not text extraction.
-    // pdfjs-dist is already a transitive dep and supports Node.js via dynamic import.
-    const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist');
+    // Use pdf-parse@2 (PDFParse class) — works reliably on Vercel serverless without
+    // manual worker setup. pdf-parse is listed in serverComponentsExternalPackages so
+    // it stays as a real Node module and pdfjs-dist worker resolution works correctly.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { PDFParse } = require('pdf-parse') as {
+      PDFParse: new (opts: { data: Buffer }) => { getText: () => Promise<{ text: string }> };
+    };
 
-    // Configure the worker so pdfjs-dist doesn't try to spawn a browser worker thread.
-    // We point at the bundled worker file; if not found we fall back to empty string
-    // which makes pdfjs-dist use its built-in fake-worker path in Node.
+    let text = '';
     try {
-      const path = await import('path');
-      const fs = await import('fs');
-      const { pathToFileURL } = await import('url');
-      const workerPath = path.join(
-        process.cwd(),
-        'node_modules',
-        'pdfjs-dist',
-        'build',
-        'pdf.worker.mjs',
+      const parser = new PDFParse({ data: buffer });
+      const result = await parser.getText();
+      text = (result?.text ?? '').trim();
+    } catch (pdfErr) {
+      throw new Error(
+        `PDF parsing failed: ${pdfErr instanceof Error ? pdfErr.message : String(pdfErr)}`,
       );
-      GlobalWorkerOptions.workerSrc = fs.existsSync(workerPath)
-        ? pathToFileURL(workerPath).href
-        : '';
-    } catch {
-      GlobalWorkerOptions.workerSrc = '';
     }
 
-    const loadingTask = getDocument({
-      data: new Uint8Array(buffer),
-      useWorkerFetch: false,
-      isEvalSupported: false,
-    });
-
-    const doc = await loadingTask.promise;
-    const textParts: string[] = [];
-
-    for (let pageNum = 1; pageNum <= doc.numPages; pageNum++) {
-      const page = await doc.getPage(pageNum);
-      const content = await page.getTextContent();
-      const pageText = content.items
-        .map((item) => ('str' in item ? (item as { str: string }).str : ''))
-        .join(' ');
-      textParts.push(pageText);
-      page.cleanup();
-    }
-
-    const text = textParts.join('\n').trim();
     if (text.length < 30) {
       throw new Error('PDF contains too little text — likely image-based or corrupted.');
     }
