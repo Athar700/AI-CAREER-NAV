@@ -164,7 +164,9 @@ export async function POST(request: NextRequest) {
       modelVersion,
     });
   } catch (err) {
-    console.error('[resume/upload] unhandled', err);
-    return jsonError('Something went wrong processing your resume.', 500);
+    const msg = err instanceof Error ? err.message : String(err);
+    const stack = err instanceof Error ? err.stack : undefined;
+    console.error('[resume/upload] unhandled error:', msg, stack);
+    return jsonError(`Something went wrong: ${msg}`, 500);
   }
 }
