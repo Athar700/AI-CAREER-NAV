@@ -1,0 +1,60 @@
+{
+  "trained_at": "2026-05-27T11:45:54.156222Z",
+  "n_train": 1600,
+  "n_val": 400,
+  "used_real_data": false,
+  "feature_names": [
+    "skill_count",
+    "tech_skill_count",
+    "soft_skill_count",
+    "experience_years",
+    "experience_count",
+    "project_count",
+    "cert_count",
+    "education_tier",
+    "has_github",
+    "has_linkedin",
+    "has_portfolio",
+    "readiness_score",
+    "skill_match_pct",
+    "missing_critical",
+    "quiz_score",
+    "has_quiz",
+    "resume_confirmed",
+    "career_domain",
+    "summary_words",
+    "profile_completeness"
+  ],
+  "n_features": 20,
+  "models": {
+    "interview": "interview_model.joblib",
+    "offer": "offer_model.joblib"
+  },
+  "feature_importance": {
+    "interview": {
+      "readiness_score": 0.13845,
+      "skill_match_pct": 0.07094,
+      "skill_count": 0.05871,
+      "career_domain": 0.05554,
+      "missing_critical": 0.0536,
+      "profile_completeness": 0.05034,
+      "resume_confirmed": 0.04983,
+      "quiz_score": 0.04782,
+      "has_github": 0.04527,
+      "tech_skill_count": 0.04354
+    },
+    "offer": {
+      "readiness_score": 0.06435,
+      "tech_skill_count": 0.05987,
+      "profile_completeness": 0.0583,
+      "skill_match_pct": 0.05732,
+      "experience_years": 0.05326,
+      "has_portfolio": 0.05285,
+      "missing_critical": 0.05228,
+      "project_count": 0.0521,
+      "summary_words": 0.05133,
+      "skill_count": 0.05072
+    }
+  },
+  "version": "1.0.0"
+}

@@ -11,9 +11,8 @@ out/
 .turbo/
 .vercel/
 
-# ML pipeline — generated data and trained models
+# ML pipeline — generated data (keep models tracked)
 ml/data/
-ml/models/
 __pycache__/
 *.pyc
 
