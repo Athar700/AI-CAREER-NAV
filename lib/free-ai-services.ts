@@ -80,7 +80,7 @@ async function callGroq(opts: AICallOptions): Promise<string> {
         Authorization: `Bearer ${env.GROQ_API_KEY}`,
       },
       body: JSON.stringify({
-        model: 'llama-3.1-8b-instant',
+        model: 'openai/gpt-oss-20b',
         messages: opts.messages,
         temperature: opts.temperature ?? 0.7,
         max_tokens: opts.maxTokens ?? 1024,
