@@ -13,7 +13,7 @@ const nextConfig = {
     // If webpack bundles them, require.resolve('pdfjs-dist/.../pdf.worker.mjs')
     // can't locate the real on-disk file and the "fake worker" fallback fires.
     // Keep them as real Node modules at runtime.
-    serverComponentsExternalPackages: ['pdf-parse', 'pdfjs-dist', 'mammoth'],
+    serverComponentsExternalPackages: ['pdf-parse', 'pdfjs-dist', 'mammoth', '@napi-rs/canvas'],
   },
 };
 
